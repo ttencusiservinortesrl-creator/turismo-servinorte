@@ -381,18 +381,27 @@ def planilla_educativo():
 class ImportadorEducativoTest(TestCase):
     def test_importa_educativo_sin_tocar_emisivo(self):
         emisivo = Liquidacion.objects.create(periodo=date(2026, 8, 1), neto_manual=100)
+        manual = Liquidacion.objects.create(rubro='especiales', periodo=date(2026, 7, 1))
+        ServicioMAT.objects.create(liquidacion=manual, fecha=date(2026, 7, 3), unidad='BUS', servicio='CARGADO A MANO')
         r = importador.importar(planilla_educativo())
-        self.assertEqual((r['rubro'], r['servicios'], r['pagos'], r['liquidaciones']), ('Educativo', 3, 1, 2))
+        self.assertEqual((r['rubro'], r['servicios'], r['pagos'], r['liquidaciones']), ('Educativo', 2, 1, 2))
         ago = Liquidacion.objects.get(rubro='educativo', periodo=date(2026, 8, 1))
         sep = Liquidacion.objects.get(rubro='educativo', periodo=date(2026, 9, 1))
-        self.assertEqual(ago.neto(), Decimal('1000000.00'))          # city tour + viaje especial
+        self.assertEqual(ago.neto(), Decimal('400000.00'))           # solo el city tour
         self.assertEqual(sep.neto(), Decimal('2000000.00'))          # 2 buses × 1.000.000
         self.assertEqual(ago.importe(EFECTIVO), 0)                   # todo facturado
         self.assertTrue(ago.cerrada)
-        # El pago cubre agosto (1.105.000) y el resto va a septiembre
+        # El viaje especial va a Especiales, todo sin factura
+        esp = Liquidacion.objects.get(rubro='especiales', periodo=date(2026, 8, 1))
+        self.assertEqual((esp.importe(EFECTIVO), esp.importe(FACTURADA)), (Decimal('600000.00'), 0))
+        self.assertEqual(esp.servicios.get().servicio, 'SALTA/JUJUY/SALTA')
+        # El pago (de los servicios contratados) cubre agosto (442.000) y el resto va a septiembre
         self.assertEqual(ago.saldo(FACTURADA), 0)
-        self.assertEqual(sep.pagado(FACTURADA), Decimal('395000.00'))
+        self.assertEqual(sep.pagado(FACTURADA), Decimal('1058000.00'))
+        self.assertFalse(esp.imputaciones_pagos.exists())
         self.assertTrue(Liquidacion.objects.filter(pk=emisivo.pk).exists())
-        # Volver a importar no duplica
+        # Volver a importar no duplica ni borra lo cargado a mano en Especiales
         importador.importar(planilla_educativo())
-        self.assertEqual(ServicioMAT.objects.filter(liquidacion__rubro='educativo').count(), 3)
+        self.assertEqual(ServicioMAT.objects.filter(liquidacion__rubro='educativo').count(), 2)
+        self.assertEqual(ServicioMAT.objects.filter(liquidacion__rubro='especiales').count(), 2)
+        self.assertTrue(ServicioMAT.objects.filter(servicio='CARGADO A MANO').exists())

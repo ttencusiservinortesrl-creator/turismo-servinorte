@@ -1,11 +1,12 @@
 """Importa la planilla "PL - MAT EDUCATIVO SERVICIOS 2026" al rubro Educativo.
 
-- SERVICIOS CONTRATADOS y VIAJES ESPECIALES: una salida por renglón (vehículo), con tarifa neta × cantidad.
-  Todo facturado con IVA (decisión de la usuaria: los viajes especiales de esta planilla también van en Educativo).
+- SERVICIOS CONTRATADOS: una salida por renglón (vehículo), con tarifa neta × cantidad, en Educativo (todo facturado).
+- VIAJES ESPECIALES: van al rubro Especiales (todo sin factura), con la tarifa neta. Al volver a importar se
+  reemplazan solo esas salidas (las marcadas "Planilla educativo"), no lo que se cargue a mano en Especiales.
 - CUENTA CORRIENTE: pagos (PAGO / RECIBO) y facturas. Se aplican a los meses de la más vieja a la más nueva.
 - Los meses con viajes quedan cerrados al último día del mes, así el saldo coincide con la hoja LIQUIDACIÓN.
 - La hoja "SERVICIOS CONTRATADOS RESPALDO" no se usa (es una copia vieja).
-Solo reemplaza lo del rubro Educativo.
+Reemplaza lo del rubro Educativo y los viajes especiales que vinieron de esta planilla.
 """
 import calendar
 from decimal import Decimal
@@ -13,10 +14,11 @@ from decimal import Decimal
 from django.db import transaction
 
 from .importador import ErrorImportacion, _dec, _fecha, _texto
-from .models import (EDUCATIVO, FACTURADA, FACTURADO_POR_RUBRO, Comprobante, EntregaInsumo, ImputacionComprobante,
+from .models import (EDUCATIVO, ESPECIALES, FACTURADA, FACTURADO_POR_RUBRO, Comprobante, EntregaInsumo, ImputacionComprobante,
                      ImputacionPago, Liquidacion, Pago, ServicioMAT, forzar_efectivo, pesos_texto, redondear)
 
 HOJAS = ('SERVICIOS CONTRATADOS', 'CUENTA CORRIENTE')
+MARCA = 'Planilla educativo'  # en las observaciones de los viajes especiales importados
 MEDIOS = {'TRANSFERENCIA': 'transferencia', 'EFECTIVO': 'efectivo', 'CHEQUE': 'cheque'}
 
 
@@ -69,6 +71,12 @@ def importar(wb):
     EntregaInsumo.objects.filter(liquidacion__rubro=EDUCATIVO).delete()
     ServicioMAT.objects.filter(liquidacion__rubro=EDUCATIVO).delete()
     Liquidacion.objects.filter(rubro=EDUCATIVO).delete()
+    # Viajes especiales que vinieron de esta planilla (y los meses de Especiales que queden vacíos)
+    ServicioMAT.objects.filter(liquidacion__rubro=ESPECIALES, observaciones__startswith=MARCA).delete()
+    for liq in Liquidacion.objects.filter(rubro=ESPECIALES):
+        if not (liq.servicios.exists() or liq.entregas.exists() or liq.imputaciones_pagos.exists()
+                or liq.imputaciones_comprobantes.exists()):
+            liq.delete()
 
     filas = _salidas(wb['SERVICIOS CONTRATADOS'], False)
     if 'VIAJES ESPECIALES' in wb.sheetnames:
@@ -78,18 +86,24 @@ def importar(wb):
 
     liquidaciones = {}
     for f in sorted(filas, key=lambda f: (f['fecha'], f['svc'])):
+        rubro = ESPECIALES if f['especial'] else EDUCATIVO
         periodo = f['fecha'].replace(day=1)
-        if periodo not in liquidaciones:
-            ultimo = periodo.replace(day=calendar.monthrange(periodo.year, periodo.month)[1])
-            liquidaciones[periodo] = Liquidacion.objects.create(
-                rubro=EDUCATIVO, periodo=periodo, fecha_cierre=ultimo,
-                porcentaje_facturado=FACTURADO_POR_RUBRO[EDUCATIVO], porcentaje_iva=Decimal('10.5'))
-        partes = [f'SVC {f["svc"]}'] + (['Viaje especial'] if f['especial'] else []) + [f['duracion'], f['obs']]
+        if (rubro, periodo) not in liquidaciones:
+            liq = Liquidacion.objects.filter(rubro=rubro, periodo=periodo).first()
+            if not liq:
+                ultimo = periodo.replace(day=calendar.monthrange(periodo.year, periodo.month)[1])
+                liq = Liquidacion.objects.create(
+                    rubro=rubro, periodo=periodo, fecha_cierre=ultimo,
+                    porcentaje_facturado=FACTURADO_POR_RUBRO[rubro], porcentaje_iva=Decimal('10.5'))
+            liquidaciones[(rubro, periodo)] = liq
+        partes = ([MARCA] if f['especial'] else []) + [f'SVC {f["svc"]}', f['duracion'], f['obs']]
         ServicioMAT.objects.create(
-            liquidacion=liquidaciones[periodo], fecha=f['fecha'], unidad=f'{f["cantidad"]} × {f["vehiculo"]}'[:60],
-            servicio=f['itinerario'][:200], tarifa_elegida='otra', tarifa_otra=f['neto'],
-            observaciones=' · '.join(p for p in partes if p)[:200])
-    meses = sorted(liquidaciones.values(), key=lambda l: l.periodo)
+            liquidacion=liquidaciones[(rubro, periodo)], fecha=f['fecha'],
+            unidad=f'{f["cantidad"]} × {f["vehiculo"]}'[:60], servicio=f['itinerario'][:200], tarifa_elegida='otra',
+            tarifa_otra=f['neto'], observaciones=' · '.join(p for p in partes if p)[:200])
+    # Los pagos y facturas de la cuenta corriente son de los servicios contratados (Educativo)
+    meses = sorted((l for (r, _), l in liquidaciones.items() if r == EDUCATIVO), key=lambda l: l.periodo)
+    especiales = [f for f in filas if f['especial']]
 
     # Cuenta corriente: pagos y facturas (columnas: fecha, svc/ref, concepto, tipo movimiento, tipo comprobante,
     # n° comprobante, medio, iva ref., importe, debe, haber, ..., observaciones, cuenta)
@@ -131,8 +145,12 @@ def importar(wb):
         if sobra > 0:
             avisos.append(f'{c}: sobran $ {pesos_texto(sobra)} sin aplicar.')
 
+    if especiales:
+        avisos.append(f'{len(especiales)} viajes especiales cargados en el rubro Especiales (sin factura): '
+                      f'$ {pesos_texto(sum((f["neto"] for f in especiales), Decimal(0)))} neto.')
     return {
-        'rubro': 'Educativo', 'liquidaciones': len(meses), 'servicios': len(filas), 'entregas': 0, 'articulos': 0,
+        'rubro': 'Educativo', 'liquidaciones': len(meses), 'servicios': len(filas) - len(especiales),
+        'entregas': 0, 'articulos': 0,
         'pagos': len(pagos), 'imputaciones_pagos': ImputacionPago.objects.filter(pago__rubro=EDUCATIVO).count(),
         'comprobantes': len(facturas),
         'imputaciones_comprobantes': ImputacionComprobante.objects.filter(comprobante__rubro=EDUCATIVO).count(),
