@@ -193,6 +193,9 @@ def importar(contenido):
             wb = openpyxl.load_workbook(io.BytesIO(contenido), data_only=True)
         except Exception as e:
             raise ErrorImportacion(f'No pude abrir el archivo como Excel ({e}).')
+    from . import importador_educativo
+    if importador_educativo.es_planilla_educativo(wb):
+        return importador_educativo.importar(wb)
     for hoja in ('LIQUIDACIONES', 'PAGOS', 'FACTURAS', 'IMPUTACION PAGOS', 'IMPUTACION FACTURAS'):
         if hoja not in wb.sheetnames:
             raise ErrorImportacion(f'La planilla no tiene la hoja "{hoja}".')
@@ -297,8 +300,9 @@ def importar(contenido):
             avisos.append(f'{objeto}: es "M" (en negro, sin IVA); su imputación se pasó a la parte en efectivo.')
 
     return {
-        'liquidaciones': Liquidacion.objects.count(), 'pagos': len(pagos), 'comprobantes': len(comprobantes),
+        'rubro': 'Emisivo en bus', 'liquidaciones': Liquidacion.objects.filter(rubro=EMISIVO).count(), 'pagos': len(pagos), 'comprobantes': len(comprobantes),
         'imputaciones_pagos': imp_pagos, 'imputaciones_comprobantes': imp_comp,
-        'servicios': ServicioMAT.objects.count(), 'entregas': EntregaInsumo.objects.count(),
+        'servicios': ServicioMAT.objects.filter(liquidacion__rubro=EMISIVO).count(),
+        'entregas': EntregaInsumo.objects.filter(liquidacion__rubro=EMISIVO).count(),
         'articulos': Articulo.objects.count(), 'avisos': avisos,
     }

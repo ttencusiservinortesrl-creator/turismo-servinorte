@@ -61,6 +61,10 @@ sin importe en LIQUIDACIONES queda abierto. Verificado contra la hoja RESUMEN (s
   `/marco-antonio/<rubro>/...` = salidas, liquidaciones y controles, pagos, comprobantes. Artículos son comunes.
   La planilla importada es de Emisivo en bus: importar solo reemplaza ese rubro. Colaciones de educativo y
   especiales: pendiente de definir con la usuaria.
+- "Importar" reconoce la planilla: "PL - MAT EDUCATIVO SERVICIOS" (hojas SERVICIOS CONTRATADOS + CUENTA CORRIENTE)
+  va a Educativo (`importador_educativo.py`): una salida por renglón (tarifa neta × cantidad), la hoja VIAJES
+  ESPECIALES también va a Educativo con factura (decisión de la usuaria), pagos de la cuenta corriente aplicados a
+  los meses del más viejo al más nuevo, meses cerrados al último día. Verificado: saldo $ 23.879.725,10.
 
 ## Decisiones
 - Cambiar parámetros no toca las cotizaciones guardadas; al editar y guardar una, se recalcula con los de hoy.

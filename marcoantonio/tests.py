@@ -353,3 +353,46 @@ class RubrosTest(TestCase):
         r = self.client.get(reverse('marcoantonio:panel'))
         for nombre in ('Educativo', 'Especiales', 'Emisivo en bus'):
             self.assertContains(r, nombre)
+
+
+def planilla_educativo():
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'SERVICIOS CONTRATADOS'
+    ws.append(['SERVICIOS CONTRATADOS'])
+    ws.append(['N° SVC', 'MES', 'FECHA', 'ITINERARIO', 'DURACIÓN', 'VEHÍCULO', 'CANT.', 'TARIFA NETA', 'CON IVA', 'TOTAL', 'OBS'])
+    ws.append([1, 'AGOSTO', datetime(2026, 8, 5), 'CITY TOURS SALTA', 'MEDIO DÍA', 'Bus 50', 1, 400000, 442000, 442000])
+    ws.append([2, 'SEPTIEMBRE', datetime(2026, 9, 3), 'CAFAYATE', '1 DÍA', 'Bus 50', 2, 1000000, 1105000, 2210000, 'agregado'])
+    ws.append(['TOTALES'])
+    ws = wb.create_sheet('VIAJES ESPECIALES')
+    ws.append(['VIAJES ESPECIALES'])
+    ws.append(['N° SVC', 'MES', 'FECHA', 'ITINERARIO', 'DURACIÓN', 'VEHÍCULO', 'CANT.', 'NETO', 'IVA', 'T NETO', 'T IVA', 'OBS'])
+    ws.append([3, 'AGOSTO', datetime(2026, 8, 16), 'SALTA/JUJUY/SALTA', '1 DÍA', 'Bus 50', 1, 600000, 663000, 600000, 663000])
+    ws.append(['TOTALES'])
+    ws = wb.create_sheet('CUENTA CORRIENTE')
+    ws.append(['CUENTA CORRIENTE'])
+    ws.append(['FECHA', 'REF', 'CONCEPTO', 'TIPO MOVIMIENTO', 'TIPO COMP', 'N°', 'MEDIO', 'IVA', 'IMPORTE'])
+    ws.append([datetime(2026, 5, 21), 'VARIOS', 'A cuenta', 'PAGO / RECIBO', 'REC A', '', 'TRANSFERENCIA', 0.105, 1500000])
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+class ImportadorEducativoTest(TestCase):
+    def test_importa_educativo_sin_tocar_emisivo(self):
+        emisivo = Liquidacion.objects.create(periodo=date(2026, 8, 1), neto_manual=100)
+        r = importador.importar(planilla_educativo())
+        self.assertEqual((r['rubro'], r['servicios'], r['pagos'], r['liquidaciones']), ('Educativo', 3, 1, 2))
+        ago = Liquidacion.objects.get(rubro='educativo', periodo=date(2026, 8, 1))
+        sep = Liquidacion.objects.get(rubro='educativo', periodo=date(2026, 9, 1))
+        self.assertEqual(ago.neto(), Decimal('1000000.00'))          # city tour + viaje especial
+        self.assertEqual(sep.neto(), Decimal('2000000.00'))          # 2 buses × 1.000.000
+        self.assertEqual(ago.importe(EFECTIVO), 0)                   # todo facturado
+        self.assertTrue(ago.cerrada)
+        # El pago cubre agosto (1.105.000) y el resto va a septiembre
+        self.assertEqual(ago.saldo(FACTURADA), 0)
+        self.assertEqual(sep.pagado(FACTURADA), Decimal('395000.00'))
+        self.assertTrue(Liquidacion.objects.filter(pk=emisivo.pk).exists())
+        # Volver a importar no duplica
+        importador.importar(planilla_educativo())
+        self.assertEqual(ServicioMAT.objects.filter(liquidacion__rubro='educativo').count(), 3)
