@@ -24,6 +24,7 @@
                 {% if sal.tarifa_minima or sal.tarifa_intermedia or sal.tarifa_optima %}
                 <tr><td colspan="2" class="small text-muted">Mínima $ {{ sal.tarifa_minima|pesos }} · Intermedia $ {{ sal.tarifa_intermedia|pesos }} · Óptima $ {{ sal.tarifa_optima|pesos }}</td></tr>
                 {% endif %}
+                {% if sal.importe_guia %}<tr><td>Guía</td><td class="num">$ {{ sal.importe_guia|pesos:2 }}</td></tr>{% endif %}
                 <tr><td>Agua <span class="small text-muted">({{ sal.unidades_agua }} × $ {{ liq.precio_agua|pesos:2 }})</span></td><td class="num">$ {{ sal.costo_agua|pesos:2 }}</td></tr>
                 <tr><td>Colaciones e insumos</td><td class="num">$ {{ sal.total_insumos|pesos:2 }}</td></tr>
                 <tr class="fw-semibold table-light"><td>Total neto</td><td class="num">$ {{ sal.neto|pesos:2 }}</td></tr>
@@ -36,7 +37,7 @@
             <div class="card-header">2. Cómo se cobra</div>
             <table class="table table-sm mb-0">
                 {% for clave, p in pagos.partes.items %}
-                <tr><td>{% if clave == 'facturada' %}Con factura <span class="small text-muted">({{ liq.porcentaje_facturado|pesos:0 }}% + IVA {{ liq.porcentaje_iva|pesos:1 }}%)</span>{% else %}En efectivo sin factura <span class="small text-muted">(el resto, sin IVA)</span>{% endif %}</td>
+                <tr><td>{% if clave == 'facturada' %}Con factura <span class="small text-muted">({{ sal.porcentaje_facturado|pesos:0 }}% + IVA {{ liq.porcentaje_iva|pesos:1 }}%{% if sal.facturacion %} · elegido en la salida{% endif %})</span>{% else %}En efectivo sin factura <span class="small text-muted">(el resto, sin IVA)</span>{% endif %}</td>
                     <td class="num">$ {{ p.importe|pesos:2 }}</td></tr>
                 {% endfor %}
                 <tr class="fw-semibold table-light"><td>Total a cobrar</td><td class="num">$ {{ pagos.total|pesos:2 }}</td></tr>

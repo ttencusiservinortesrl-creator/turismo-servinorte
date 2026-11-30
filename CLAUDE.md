@@ -67,6 +67,10 @@ sin importe en LIQUIDACIONES queda abierto. Verificado contra la hoja RESUMEN (s
   se reemplazan al reimportar). Pagos de la cuenta corriente a Educativo, del mes más viejo al más nuevo; meses
   cerrados al último día. Verificado: Educativo saldo $ 10.733.015 (igual a la hoja LIQUIDACIÓN).
 
+- Cada salida puede elegir "Con o sin IVA" (`ServicioMAT.facturacion`: '' = según el % del mes, con_iva = 100%,
+  sin_iva = 0%); la liquidación suma esas salidas aparte y aplica el % del mes al resto. Campo "Guía ($)"
+  (`importe_guia`) se suma al neto de la salida y sigue su misma forma de cobro.
+
 ## Decisiones
 - Cambiar parámetros no toca las cotizaciones guardadas; al editar y guardar una, se recalcula con los de hoy.
 - Cada ítem del costo se calcula por vehículo (choferes y rendimiento de cada línea) y se suma; "Otros gastos"

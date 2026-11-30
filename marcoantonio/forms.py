@@ -54,12 +54,12 @@ class TarifasOpcionales:
     """Las tres tarifas no son obligatorias: si se dejan vacías quedan en 0."""
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        for c in ('tarifa_minima', 'tarifa_intermedia', 'tarifa_optima', 'unidades_agua'):
+        for c in ('tarifa_minima', 'tarifa_intermedia', 'tarifa_optima', 'unidades_agua', 'importe_guia'):
             self.fields[c].required = False
 
     def clean(self):
         datos = super().clean()
-        for c in ('tarifa_minima', 'tarifa_intermedia', 'tarifa_optima', 'unidades_agua'):
+        for c in ('tarifa_minima', 'tarifa_intermedia', 'tarifa_optima', 'unidades_agua', 'importe_guia'):
             if datos.get(c) in (None, ''):
                 datos[c] = 0
         return datos
@@ -70,7 +70,7 @@ class SalidaForm(Estilado, TarifasOpcionales, forms.ModelForm):
     class Meta:
         model = ServicioMAT
         fields = ['fecha', 'unidad', 'servicio', 'tarifa_minima', 'tarifa_intermedia', 'tarifa_optima', 'tarifa_elegida',
-                  'tarifa_otra', 'unidades_agua', 'observaciones']
+                  'tarifa_otra', 'importe_guia', 'facturacion', 'unidades_agua', 'observaciones']
         widgets = {'fecha': FECHA}
 
 
@@ -78,7 +78,7 @@ class ServicioForm(Estilado, TarifasOpcionales, forms.ModelForm):
     class Meta:
         model = ServicioMAT
         fields = ['fecha', 'unidad', 'servicio', 'tarifa_minima', 'tarifa_intermedia', 'tarifa_optima', 'tarifa_elegida',
-                  'tarifa_otra', 'unidades_agua', 'observaciones']
+                  'tarifa_otra', 'importe_guia', 'facturacion', 'unidades_agua', 'observaciones']
         widgets = {'fecha': FECHA}
 
 

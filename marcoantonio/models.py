@@ -96,6 +96,9 @@ class Liquidacion(models.Model):
     def total_agua(self):
         return redondear(sum((s.unidades_agua for s in self.servicios.all()), 0) * self.precio_agua)
 
+    def total_guias(self):
+        return redondear(sum((s.importe_guia for s in self.servicios.all()), CERO))
+
     def total_insumos(self, categoria=None):
         entregas = self.entregas.select_related('articulo')
         if categoria:
@@ -105,13 +108,25 @@ class Liquidacion(models.Model):
     def neto(self):
         if self.neto_manual is not None:
             return self.neto_manual
-        return redondear(self.total_servicios() + self.total_agua() + self.total_insumos())
+        return redondear(self.total_servicios() + self.total_guias() + self.total_agua() + self.total_insumos())
+
+    def con_facturacion_propia(self):
+        """Salidas en las que se eligió con o sin IVA (no siguen el % del mes)."""
+        return [s for s in self.servicios.all() if s.facturacion]
+
+    def _facturada_del_mes(self, propias):
+        # Lo que sigue el % del mes: el neto menos las salidas con facturación propia
+        resto = self.neto() - sum((s.neto() for s in propias), CERO)
+        return redondear(resto * self.porcentaje_facturado / 100)
 
     def facturada_neto(self):
-        return redondear(self.neto() * self.porcentaje_facturado / 100)
+        propias = self.con_facturacion_propia()
+        return self._facturada_del_mes(propias) + sum((s.facturada_neto() for s in propias), CERO)
 
     def facturada_iva(self):
-        return redondear(self.facturada_neto() * self.porcentaje_iva / 100)
+        propias = self.con_facturacion_propia()
+        del_mes = redondear(self._facturada_del_mes(propias) * self.porcentaje_iva / 100)
+        return del_mes + sum((redondear(s.facturada_neto() * self.porcentaje_iva / 100) for s in propias), CERO)
 
     def importe(self, parte):
         """Lo que se liquida de cada parte: facturada = neto + IVA; efectivo = neto sin IVA."""
@@ -198,6 +213,9 @@ class Liquidacion(models.Model):
         return partes
 
 
+FACTURACION = [('', 'Según el mes'), ('con_iva', 'Con factura (con IVA)'), ('sin_iva', 'Sin factura (sin IVA)')]
+
+
 class ServicioMAT(models.Model):
     TARIFAS = [('minima', 'Mínima'), ('intermedia', 'Intermedia'), ('optima', 'Óptima'), ('otra', 'Otra (a mano)')]
 
@@ -211,6 +229,10 @@ class ServicioMAT(models.Model):
     tarifa_elegida = models.CharField('Tarifa vendida', max_length=12, choices=TARIFAS, blank=True)
     tarifa_otra = models.DecimalField('Tarifa a mano', max_digits=14, decimal_places=2, null=True, blank=True)
     unidades_agua = models.PositiveIntegerField('Unidades de agua', default=0)
+    importe_guia = models.DecimalField('Guía ($)', max_digits=14, decimal_places=2, default=0,
+                                       help_text='Lo que se cobra por el guía, si lleva. Se suma al precio de la salida.')
+    facturacion = models.CharField('Con o sin IVA', max_length=8, blank=True, default='', choices=FACTURACION,
+                                   help_text='"Según el mes" usa el % facturado de la liquidación del mes.')
     observaciones = models.CharField(max_length=200, blank=True)
     cotizacion = models.OneToOneField('cotizador.Cotizacion', verbose_name='Viene de la cotización', null=True, blank=True,
                                       on_delete=models.SET_NULL, related_name='salida_mat')
@@ -236,14 +258,21 @@ class ServicioMAT(models.Model):
         return redondear(sum((e.total for e in self.insumos.all()), CERO))
 
     def neto(self):
-        """Precio + agua + insumos que llevó la salida."""
-        return redondear(self.tarifa + self.costo_agua + self.total_insumos())
+        """Precio + guía + agua + insumos que llevó la salida."""
+        return redondear(self.tarifa + self.importe_guia + self.costo_agua + self.total_insumos())
+
+    @property
+    def porcentaje_facturado(self):
+        """100 si se eligió con IVA, 0 si sin IVA; si no, el % del mes."""
+        return {'con_iva': Decimal(100), 'sin_iva': CERO}.get(self.facturacion, self.liquidacion.porcentaje_facturado)
+
+    def facturada_neto(self):
+        return redondear(self.neto() * self.porcentaje_facturado / 100)
 
     def importe(self, parte):
-        liq = self.liquidacion
-        facturada_neto = redondear(self.neto() * liq.porcentaje_facturado / 100)
+        facturada_neto = self.facturada_neto()
         if parte == FACTURADA:
-            return facturada_neto + redondear(facturada_neto * liq.porcentaje_iva / 100)
+            return facturada_neto + redondear(facturada_neto * self.liquidacion.porcentaje_iva / 100)
         return redondear(self.neto() - facturada_neto)
 
     def total(self):

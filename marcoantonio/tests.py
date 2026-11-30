@@ -405,3 +405,23 @@ class ImportadorEducativoTest(TestCase):
         self.assertEqual(ServicioMAT.objects.filter(liquidacion__rubro='educativo').count(), 2)
         self.assertEqual(ServicioMAT.objects.filter(liquidacion__rubro='especiales').count(), 2)
         self.assertTrue(ServicioMAT.objects.filter(servicio='CARGADO A MANO').exists())
+
+
+class FacturacionPorSalidaTest(TestCase):
+    def test_con_o_sin_iva_y_guia(self):
+        liq = Liquidacion.objects.create(rubro='especiales', periodo=date(2026, 11, 1), porcentaje_facturado=0)
+        sin = ServicioMAT.objects.create(liquidacion=liq, fecha=date(2026, 11, 21), unidad='PISO ELEVADO',
+                                         servicio='SALINAS GRANDES', tarifa_elegida='otra', tarifa_otra=1250000,
+                                         importe_guia=80000)
+        con = ServicioMAT.objects.create(liquidacion=liq, fecha=date(2026, 11, 22), unidad='PISO ELEVADO',
+                                         servicio='CAFAYATE', tarifa_elegida='otra', tarifa_otra=1100000,
+                                         facturacion='con_iva')
+        self.assertEqual(sin.neto(), Decimal('1330000.00'))                 # tarifa + guía
+        self.assertEqual((sin.importe(FACTURADA), sin.importe(EFECTIVO)), (0, Decimal('1330000.00')))
+        self.assertEqual((con.importe(FACTURADA), con.importe(EFECTIVO)), (Decimal('1215500.00'), 0))
+        # El mes suma cada salida con su forma de cobro
+        self.assertEqual(liq.neto(), Decimal('2430000.00'))
+        self.assertEqual(liq.facturada_neto(), Decimal('1100000.00'))
+        self.assertEqual(liq.importe(FACTURADA), Decimal('1215500.00'))
+        self.assertEqual(liq.importe(EFECTIVO), Decimal('1330000.00'))
+        self.assertEqual(liq.resto_del_mes(FACTURADA), 0)

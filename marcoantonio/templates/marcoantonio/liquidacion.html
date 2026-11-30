@@ -21,6 +21,7 @@
             <div class="card-header">Composición</div>
             <table class="table table-sm mb-0">
                 <tr><td>Servicios (tarifas vendidas)</td><td class="num">$ {{ liq.total_servicios|pesos:2 }}</td></tr>
+                {% if liq.total_guias %}<tr><td>Guías</td><td class="num">$ {{ liq.total_guias|pesos:2 }}</td></tr>{% endif %}
                 <tr><td>Agua <span class="small text-muted">(a $ {{ liq.precio_agua|pesos:2 }} c/u)</span></td><td class="num">$ {{ liq.total_agua|pesos:2 }}</td></tr>
                 <tr><td>Insumos: colaciones</td><td class="num">$ {{ insumos_colacion|pesos:2 }}</td></tr>
                 <tr><td>Insumos: artículos de limpieza</td><td class="num">$ {{ insumos_limpieza|pesos:2 }}</td></tr>
@@ -35,7 +36,7 @@
             <div class="card-header">{{ p.nombre }}</div>
             <table class="table table-sm mb-0">
                 {% if clave == 'facturada' %}
-                <tr><td>Neto ({{ liq.porcentaje_facturado|pesos:0 }}%)</td><td class="num">$ {{ liq.facturada_neto|pesos:2 }}</td></tr>
+                <tr><td>Neto ({{ liq.porcentaje_facturado|pesos:0 }}%{% if liq.con_facturacion_propia %}, salvo las salidas con IVA elegido{% endif %})</td><td class="num">$ {{ liq.facturada_neto|pesos:2 }}</td></tr>
                 <tr><td>IVA {{ liq.porcentaje_iva|pesos:1 }}%</td><td class="num">$ {{ liq.facturada_iva|pesos:2 }}</td></tr>
                 {% else %}
                 <tr><td>Neto (lo que no se factura)</td><td class="num">$ {{ p.importe|pesos:2 }}</td></tr>
