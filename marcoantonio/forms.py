@@ -1,6 +1,6 @@
 from django import forms
 
-from .models import (Articulo, Comprobante, EntregaInsumo, ImputacionComprobante, ImputacionPago, Liquidacion, Pago,
+from .models import (EFECTIVO, FACTURADA, Articulo, Comprobante, EntregaInsumo, ImputacionComprobante, ImputacionPago, Liquidacion, Pago,
                      ServicioMAT)
 
 
@@ -157,16 +157,42 @@ class PagoForm(Estilado, forms.ModelForm):
 
 
 class ImputacionForm(Estilado, forms.ModelForm):
-    """Los pagos y comprobantes son mensuales: se aplican al mes (y se reparten entre sus salidas)."""
+    """Se aplica a un viaje en particular o "a cuenta del mes" (se reparte entre los viajes del mes, del más
+    viejo al más nuevo)."""
     class Meta:
-        fields = ['liquidacion', 'parte', 'importe', 'observaciones']
+        fields = ['servicio', 'liquidacion', 'parte', 'importe', 'observaciones']
 
     def __init__(self, *args, rubro=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['servicio'].label = 'Viaje'
+        self.fields['servicio'].required = False
+        self.fields['servicio'].empty_label = '— a cuenta del mes —'
+        salidas = ServicioMAT.objects.select_related('liquidacion').order_by('-fecha', '-id')
+        self.fields['servicio'].queryset = salidas.filter(liquidacion__rubro=rubro) if rubro else salidas
+        self.fields['servicio'].label_from_instance = lambda s: f'{s.fecha:%d/%m/%Y} · {s.servicio} · {s.unidad}'
         self.fields['liquidacion'].label = 'Mes'
-        self.fields['liquidacion'].label_from_instance = lambda l: f'{l.nombre} ({l.servicios.count()} salidas)'
+        self.fields['liquidacion'].required = False
+        self.fields['liquidacion'].help_text = 'Si elegís un viaje, se completa solo.'
+        self.fields['liquidacion'].label_from_instance = lambda l: f'{l.nombre} ({l.servicios.count()} viajes)'
         liquidaciones = Liquidacion.objects.order_by('-periodo')
         self.fields['liquidacion'].queryset = liquidaciones.filter(rubro=rubro) if rubro else liquidaciones
+
+    def clean(self):
+        datos = super().clean()
+        viaje, mes = datos.get('servicio'), datos.get('liquidacion')
+        if viaje:
+            if mes and mes.pk != viaje.liquidacion_id:
+                self.add_error('liquidacion', 'Ese viaje es de otro mes.')
+                return datos
+            datos['liquidacion'] = self.instance.liquidacion = viaje.liquidacion
+            # Si el viaje no tiene la parte elegida (por ejemplo, va todo sin factura), se usa la otra
+            parte = datos.get('parte')
+            otra = EFECTIVO if parte == FACTURADA else FACTURADA
+            if parte and not viaje.importe(parte) and viaje.importe(otra):
+                datos['parte'] = self.instance.parte = otra
+        elif not mes and datos.get('importe'):
+            self.add_error('liquidacion', 'Elegí el viaje o el mes.')
+        return datos
 
 
 class ImputacionPagoForm(ImputacionForm):

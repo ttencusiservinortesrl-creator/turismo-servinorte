@@ -97,8 +97,9 @@
                 <tr class="fw-semibold table-light"><td colspan="2">Falta cobrar</td><td class="num {% if pagos.saldo >= 1 %}text-danger{% else %}text-success{% endif %}">$ {{ pagos.saldo|pesos:2 }}</td></tr>
             </table>
             <div class="card-body">
-                <a class="btn btn-outline-primary" href="{% url 'marcoantonio:pago_nuevo' rubro %}?liquidacion={{ liq.pk }}"><i class="bi bi-cash-coin"></i> Cargar pago de {{ liq.nombre }}</a>
-                <div class="form-text">Los pagos son del mes: cubren las salidas de {{ liq.nombre }} de la más vieja a la más nueva.</div>
+                <a class="btn btn-primary" href="{% url 'marcoantonio:pago_nuevo' rubro %}?salida={{ sal.pk }}"><i class="bi bi-cash-coin"></i> Cargar pago de este viaje</a>
+                <a class="btn btn-outline-primary" href="{% url 'marcoantonio:pago_nuevo' rubro %}?liquidacion={{ liq.pk }}">Pago a cuenta de {{ liq.nombre }}</a>
+                <div class="form-text">Un pago de este viaje se le aplica solo a él. Un pago a cuenta del mes cubre los viajes de {{ liq.nombre }} del más viejo al más nuevo.</div>
             </div>
         </div>
     </div>

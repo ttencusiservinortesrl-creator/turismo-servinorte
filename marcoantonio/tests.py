@@ -425,3 +425,41 @@ class FacturacionPorSalidaTest(TestCase):
         self.assertEqual(liq.importe(FACTURADA), Decimal('1215500.00'))
         self.assertEqual(liq.importe(EFECTIVO), Decimal('1330000.00'))
         self.assertEqual(liq.resto_del_mes(FACTURADA), 0)
+
+
+class PagoPorViajeTest(TestCase):
+    def setUp(self):
+        self.client.force_login(User.objects.create_superuser('tatiana', 't@x.com', 'clave-segura-123'))
+
+    def test_pagar_un_viaje_en_particular(self):
+        liq = Liquidacion.objects.create(rubro='especiales', periodo=date(2026, 11, 1), porcentaje_facturado=0)
+        viejo = ServicioMAT.objects.create(liquidacion=liq, fecha=date(2026, 11, 6), unidad='BUS', servicio='CABA',
+                                           tarifa_elegida='otra', tarifa_otra=8200000)
+        nuevo = ServicioMAT.objects.create(liquidacion=liq, fecha=date(2026, 11, 22), unidad='PISO ELEVADO',
+                                           servicio='CAFAYATE', tarifa_elegida='otra', tarifa_otra=1100000)
+        # Desde la ficha del viaje: el formulario ya viene con ese viaje y lo que le falta
+        r = self.client.get(reverse('marcoantonio:pago_nuevo', args=['especiales']) + f'?salida={nuevo.pk}')
+        inicial = r.context['formset'].forms[0].initial
+        self.assertEqual((inicial['servicio'], inicial['parte'], inicial['importe']), (nuevo.pk, EFECTIVO, Decimal('1100000.00')))
+        # Se elige "con factura" por error: como el viaje va sin factura, se aplica a la parte en efectivo
+        datos = {'fecha': '2026-11-30', 'medio': 'efectivo', 'moneda': 'ARS', 'importe_origen': '1100000',
+                 'tipo_cambio': '1', 'banco_referencia': '', 'tipo_recibo': '', 'numero_recibo': '',
+                 'comprobante': '', 'observaciones': '',
+                 'imp-TOTAL_FORMS': '1', 'imp-INITIAL_FORMS': '0', 'imp-MIN_NUM_FORMS': '0', 'imp-MAX_NUM_FORMS': '1000',
+                 'imp-0-servicio': nuevo.pk, 'imp-0-liquidacion': '', 'imp-0-parte': FACTURADA,
+                 'imp-0-importe': '1100000', 'imp-0-observaciones': ''}
+        r = self.client.post(reverse('marcoantonio:pago_nuevo', args=['especiales']), datos)
+        self.assertEqual(r.status_code, 302)
+        imp = ImputacionPago.objects.get()
+        self.assertEqual((imp.servicio, imp.liquidacion, imp.parte), (nuevo, liq, EFECTIVO))
+        # Paga ese viaje, no el más viejo
+        rep = liq.reparto_pagos()
+        self.assertEqual(nuevo.estado_pagos(rep)['estado'], 'pagada')
+        self.assertEqual(viejo.estado_pagos(rep)['estado'], 'pendiente')
+        self.assertContains(self.client.get(reverse('marcoantonio:salida', args=[nuevo.pk])), 'Pagada')
+        # Un viaje de otro rubro no se puede elegir
+        otro = Liquidacion.objects.create(rubro='emisivo', periodo=date(2026, 11, 1))
+        ajeno = ServicioMAT.objects.create(liquidacion=otro, fecha=date(2026, 11, 9), unidad='DP', servicio='MENDOZA')
+        datos['imp-0-servicio'] = ajeno.pk
+        r = self.client.post(reverse('marcoantonio:pago_nuevo', args=['especiales']), datos)
+        self.assertEqual(r.status_code, 200)

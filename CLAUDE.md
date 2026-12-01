@@ -51,7 +51,9 @@ sin importe en LIQUIDACIONES queda abierto. Verificado contra la hoja RESUMEN (s
   Ficha de la salida en 4 partes: precio, cómo se cobra (facturada/efectivo + facturas del mes), colaciones e
   insumos (un insumo que no está en la lista se da de alta en el catálogo al cargarlo) y pagos recibidos
   (`Liquidacion.aplicaciones_pagos`: qué pago cubre cada salida). Pagos y comprobantes son MENSUALES (decisión de
-  la usuaria): se imputan a mes + parte; el campo `servicio` de las imputaciones queda solo por compatibilidad.
+  la usuaria, revisada el 01/12/2026): cada renglón del pago se aplica a un viaje (`servicio`, el mes se completa
+  solo y si el viaje no tiene esa parte se usa la otra) o "a cuenta del mes" (se reparte del viaje más viejo al
+  más nuevo). Desde la ficha, "Cargar pago de este viaje" trae el viaje y lo que le falta.
 - Factura M / NC M: sin IVA, en negro → siempre parte en efectivo. Lo mismo un pago con REC M o vinculado a una
   factura M (`Comprobante.en_negro`, `Pago.en_negro`, `forzar_efectivo`), al guardar y al importar.
 

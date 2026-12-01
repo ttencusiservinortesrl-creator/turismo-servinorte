@@ -405,11 +405,15 @@ def pago_form(request, rubro=None, pk=None):
     if objeto.pk is None:
         objeto.creado_por = request.user
         liq_id = request.GET.get('liquidacion')
-        sal = ServicioMAT.objects.filter(pk=request.GET.get('salida') or 0).first()
+        sal = ServicioMAT.objects.filter(pk=request.GET.get('salida') or 0, liquidacion__rubro=objeto.rubro).first()
         if sal:
-            liq_id = sal.liquidacion_id
-        if liq_id and Liquidacion.objects.filter(pk=liq_id, rubro=objeto.rubro).exists():
-            # Viene desde un mes o una salida: los dos renglones ya apuntan a ese mes
+            # Viene desde un viaje: el primer renglón ya apunta a ese viaje, con la parte que le falta cobrar
+            estado = sal.estado_pagos()['partes']
+            partes = [p for p in (FACTURADA, EFECTIVO) if estado[p]['saldo'] >= 1] or [FACTURADA]
+            inicial = [{'servicio': sal.pk, 'liquidacion': sal.liquidacion_id, 'parte': p,
+                        'importe': estado[p]['saldo'] if estado[p]['saldo'] >= 1 else None} for p in partes]
+        elif liq_id and Liquidacion.objects.filter(pk=liq_id, rubro=objeto.rubro).exists():
+            # Viene desde un mes: los dos renglones ya apuntan a ese mes
             inicial = [{'liquidacion': int(liq_id), 'parte': FACTURADA}, {'liquidacion': int(liq_id), 'parte': EFECTIVO}]
     return _guardar_con_imputaciones(request, objeto, PagoForm, ImputacionesPagoFormSet,
                                      'marcoantonio/con_imputaciones.html', 'Pago', 'marcoantonio:pagos', inicial)
