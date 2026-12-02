@@ -42,6 +42,8 @@ ALLOWED_HOSTS = [h.strip() for h in os.environ.get('DJANGO_ALLOWED_HOSTS', '*').
 
 _csrf_origins = os.environ.get('DJANGO_CSRF_TRUSTED_ORIGINS', '')
 CSRF_TRUSTED_ORIGINS = [o.strip() for o in _csrf_origins.split(',') if o.strip()]
+# Mensaje claro (en vez del cartel técnico) cuando se envía un formulario de una página vieja
+CSRF_FAILURE_VIEW = 'turismo.errores.csrf_fallido'
 
 INSTALLED_APPS = [
     'django.contrib.admin',

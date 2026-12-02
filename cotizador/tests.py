@@ -5,7 +5,7 @@ from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -819,3 +819,13 @@ class SaludTest(TestCase):
         r = self.client.get('/salud/')
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json(), {'ok': True})
+
+
+class PaginaViejaTest(TestCase):
+    def test_csrf_fallido_muestra_mensaje_claro(self):
+        cliente = Client(enforce_csrf_checks=True)
+        cliente.force_login(User.objects.create_superuser('tatiana', 't@x.com', 'clave-segura-123'))
+        r = cliente.post(reverse('marcoantonio:pago_nuevo', args=['especiales']), {'fecha': '2026-12-01'})
+        self.assertEqual(r.status_code, 403)
+        self.assertContains(r, 'La página quedó vieja', status_code=403)
+        self.assertContains(r, 'Volver a cargar la página', status_code=403)

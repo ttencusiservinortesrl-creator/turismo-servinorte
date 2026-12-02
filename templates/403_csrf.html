@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block title %}La página quedó vieja{% endblock %}
+{% block content %}
+<div class="card mx-auto my-4" style="max-width: 560px">
+    <div class="card-body">
+        <h1 class="h4"><i class="bi bi-arrow-clockwise text-primary"></i> La página quedó vieja</h1>
+        <p class="mb-2">No se guardó lo que enviaste porque la página estaba abierta desde antes
+            {% if user.is_authenticated %}de que volvieras a entrar a la app{% else %}de que se cerrara la sesión{% endif %}.
+            Por seguridad, la app no acepta formularios de páginas viejas.</p>
+        <p class="mb-3">Volvé a cargar la página y cargá los datos de nuevo.</p>
+        <a class="btn btn-primary" href="{{ volver }}"><i class="bi bi-arrow-clockwise"></i> Volver a cargar la página</a>
+        {% if not user.is_authenticated %}<a class="btn btn-outline-secondary ms-2" href="{% url 'login' %}?next={{ volver|urlencode }}">Iniciar sesión</a>{% endif %}
+        <div class="form-text mt-3">La sesión se cierra sola a las 12 horas. Si dejás una pantalla abierta mucho tiempo, recargala (F5) antes de guardar.</div>
+    </div>
+</div>
+{% endblock %}
