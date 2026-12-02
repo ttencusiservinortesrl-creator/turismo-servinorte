@@ -15,7 +15,7 @@ from decimal import Decimal, InvalidOperation
 import openpyxl
 from django.db import transaction
 
-from .models import (EFECTIVO, EMISIVO, FACTURADA, Articulo, forzar_efectivo, pesos_texto, Comprobante, EntregaInsumo, ImputacionComprobante, ImputacionPago,
+from .models import (EFECTIVO, EMISIVO, FACTURADA, MESES, Articulo, forzar_efectivo, pesos_texto, Comprobante, EntregaInsumo, ImputacionComprobante, ImputacionPago,
                      Liquidacion, Pago, ServicioMAT, redondear)
 
 PARTES = {'EFECTIVO NETO': EFECTIVO, 'TRANSFERENCIA C/IVA': FACTURADA, 'TRANSFERENCIA': FACTURADA, 'FACTURADA': FACTURADA}
@@ -28,8 +28,22 @@ class ErrorImportacion(Exception):
 
 
 def _dec(valor, defecto=None):
+    """Número de una celda. Acepta textos como "$3,360,000.00", "$1,820,000" o "1.234.567,89"."""
     if valor in (None, ''):
         return defecto
+    if isinstance(valor, str):
+        texto = valor.replace('$', '').replace(' ', '').strip()
+        if not texto:
+            return defecto
+        if ',' in texto and '.' in texto:
+            # El último separador es el de los decimales
+            texto = texto.replace('.', '').replace(',', '.') if texto.rfind(',') > texto.rfind('.') else texto.replace(',', '')
+        elif ',' in texto:
+            partes = texto.split(',')
+            texto = texto.replace(',', '') if all(len(p) == 3 for p in partes[1:]) else texto.replace(',', '.')
+        elif texto.count('.') > 1:
+            texto = texto.replace('.', '')
+        valor = texto
     try:
         return Decimal(str(valor))
     except InvalidOperation:
@@ -41,6 +55,14 @@ def _fecha(valor):
         return valor.date()
     if isinstance(valor, date):
         return valor
+    if isinstance(valor, str):
+        # Fechas escritas a mano: "3/09/2026", "03-09-2026" o con la barra olvidada, "3/092026"
+        m = re.fullmatch(r'\s*(\d{1,2})[/-](\d{1,2})[/-]?(\d{4})\s*', valor)
+        if m:
+            try:
+                return date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+            except ValueError:
+                return None
     return None
 
 
@@ -68,9 +90,14 @@ def _columnas_encabezado(ws, fila):
     return {c: _texto(ws.cell(fila, c).value).upper() for c in range(1, ws.max_column + 1) if ws.cell(fila, c).value}
 
 
+def _sin_acentos(texto):
+    return texto.translate(str.maketrans('ÁÉÍÓÚÜ', 'AEIOUU'))
+
+
 def _col(encabezados, *palabras):
+    # Sin acentos: "TARIFA MÍNIMA" tiene que coincidir con "MIN"
     for c, texto in encabezados.items():
-        if all(p in texto for p in palabras):
+        if all(_sin_acentos(p) in _sin_acentos(texto) for p in palabras):
             return c
     return None
 
@@ -115,6 +142,10 @@ def _importar_mes(ws, liquidacion, avisos):
                        for k, c in (('minima', c_min), ('intermedia', c_int), ('optima', c_opt))}
             seleccionada = _dec(ws.cell(fila, c_sel).value) if c_sel else None
             vendida = _texto(ws.cell(fila, c_vend).value).upper() if c_vend else ''
+            # En las planillas nuevas "TARIFA VENDIDA" trae el importe en vez de la palabra (ÓPTIMA, MÍNIMA...)
+            importe_vendido = _dec(ws.cell(fila, c_vend).value) if c_vend else None
+            if importe_vendido:
+                vendida, seleccionada = '', importe_vendido
             elegida, otra = '', None
             if vendida.startswith('M'):
                 elegida = 'minima'
@@ -126,6 +157,8 @@ def _importar_mes(ws, liquidacion, avisos):
                 elegida = next((k for k, v in valores.items() if v and abs(v - seleccionada) < Decimal('0.01')), 'otra')
                 if elegida == 'otra':
                     otra = seleccionada
+            if not elegida:
+                avisos.append(f'{ws.title}: {fecha:%d/%m} {_texto(ws.cell(fila, 3).value)} no tiene tarifa vendida (queda sin precio).')
             ServicioMAT.objects.create(
                 liquidacion=liquidacion, fecha=fecha, unidad=_texto(ws.cell(fila, 2).value)[:60],
                 servicio=_texto(ws.cell(fila, 3).value)[:200], tarifa_minima=valores['minima'],
@@ -136,6 +169,13 @@ def _importar_mes(ws, liquidacion, avisos):
 
     # Insumos: cada bloque empieza con un encabezado "CÓDIGO | ARTÍCULO | CANTIDAD ..." y debajo las fechas.
     entregas = 0
+    # Si el bloque dice otro mes en "MES / AÑO" (hoja copiada de otro mes sin actualizar), no se carga.
+    celda_mes = _buscar(ws, 'MES / A')
+    mes_bloque = _fecha(ws.cell(celda_mes.row, celda_mes.column + 1).value) if celda_mes else None
+    if mes_bloque and (mes_bloque.year, mes_bloque.month) != (liquidacion.periodo.year, liquidacion.periodo.month):
+        avisos.append(f'{ws.title}: los insumos dicen "{MESES[mes_bloque.month - 1]} {mes_bloque.year}" en MES / AÑO '
+                      f'(parece una copia de ese mes): no se cargaron. Cargalos en cada salida.')
+        return servicios, 0
     for fila in range(1, ws.max_row + 1):
         if _texto(ws.cell(fila, 1).value).upper() not in ('CÓDIGO', 'CODIGO'):
             continue

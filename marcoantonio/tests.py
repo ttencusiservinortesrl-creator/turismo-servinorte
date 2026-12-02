@@ -463,3 +463,15 @@ class PagoPorViajeTest(TestCase):
         datos['imp-0-servicio'] = ajeno.pk
         r = self.client.post(reverse('marcoantonio:pago_nuevo', args=['especiales']), datos)
         self.assertEqual(r.status_code, 200)
+
+
+class ImportadorFormatoNuevoTest(TestCase):
+    def test_numeros_y_fechas_escritos_a_mano(self):
+        from .importador import _dec, _fecha
+        self.assertEqual(_dec('$3,360,000.00'), Decimal('3360000.00'))
+        self.assertEqual(_dec('$1,820,000'), Decimal('1820000'))
+        self.assertEqual(_dec('1.234.567,89'), Decimal('1234567.89'))
+        self.assertEqual(_dec(950), Decimal('950'))
+        self.assertEqual(_fecha('3/092026'), date(2026, 9, 3))
+        self.assertEqual(_fecha('03/09/2026'), date(2026, 9, 3))
+        self.assertIsNone(_fecha('TOTALES'))
