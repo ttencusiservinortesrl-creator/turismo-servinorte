@@ -829,3 +829,17 @@ class PaginaViejaTest(TestCase):
         self.assertEqual(r.status_code, 403)
         self.assertContains(r, 'La página quedó vieja', status_code=403)
         self.assertContains(r, 'Volver a cargar la página', status_code=403)
+
+    def test_ingreso_con_pagina_vieja_vuelve_a_mostrar_el_ingreso(self):
+        cliente = Client(enforce_csrf_checks=True)
+        r = cliente.post(reverse('login'), {'username': 'x', 'password': 'y', 'next': '/marco-antonio/'})
+        self.assertRedirects(r, reverse('login') + '?next=%2Fmarco-antonio%2F&vieja=1', fetch_redirect_response=False)
+        self.assertContains(cliente.get(r.url), 'Ingresá de nuevo')
+        # Si ya había entrado en otra pestaña, va directo adentro
+        cliente.force_login(User.objects.create_user('otra', password='z'))
+        r = cliente.post(reverse('login'), {'username': 'x', 'password': 'y', 'next': '/marco-antonio/'})
+        self.assertRedirects(r, '/marco-antonio/', fetch_redirect_response=False)
+        # Un "next" a otro sitio no se sigue
+        cliente.logout()
+        r = cliente.post(reverse('login'), {'next': 'https://otro-sitio.com/'})
+        self.assertEqual(r.url, reverse('login') + '?vieja=1')

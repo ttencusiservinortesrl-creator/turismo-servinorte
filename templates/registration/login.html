@@ -9,7 +9,8 @@
                 <img src="{% static 'img/logo.png' %}" alt="Servinorte">
                 <div class="text-muted small mt-2">Cotizador de servicios de turismo</div>
             </div>
-            {% if form.errors %}<div class="alert alert-danger py-2"><i class="bi bi-exclamation-triangle"></i> Usuario o contraseña incorrectos.</div>{% endif %}
+            {% if form.errors %}<div class="alert alert-danger py-2"><i class="bi bi-exclamation-triangle"></i> Usuario o contraseña incorrectos.</div>
+            {% elif request.GET.vieja %}<div class="alert alert-warning py-2"><i class="bi bi-arrow-clockwise"></i> La página había quedado abierta desde antes. Ingresá de nuevo.</div>{% endif %}
             <form method="post">
                 {% csrf_token %}
                 <div class="mb-3">
