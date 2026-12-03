@@ -25,8 +25,21 @@
                     <div class="input-group">
                         <span class="input-group-text bg-white"><i class="bi bi-lock text-primary"></i></span>
                         <input class="form-control" type="password" name="password" id="id_password" required autocomplete="current-password">
+                        <button class="btn btn-outline-secondary bg-white" type="button" id="ver-clave" title="Ver la contraseña" aria-label="Ver la contraseña"><i class="bi bi-eye"></i></button>
                     </div>
                 </div>
+                <script>
+                    // Ojo para ver u ocultar lo que se escribe en la contraseña
+                    document.getElementById('ver-clave').addEventListener('click', function () {
+                        var campo = document.getElementById('id_password');
+                        var ver = campo.type === 'password';
+                        campo.type = ver ? 'text' : 'password';
+                        this.innerHTML = ver ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
+                        this.title = ver ? 'Ocultar la contraseña' : 'Ver la contraseña';
+                        this.setAttribute('aria-label', this.title);
+                        campo.focus();
+                    });
+                </script>
                 <input type="hidden" name="next" value="{{ next }}">
                 <button class="btn btn-primary w-100 py-2" type="submit">Ingresar <i class="bi bi-arrow-right"></i></button>
             </form>
