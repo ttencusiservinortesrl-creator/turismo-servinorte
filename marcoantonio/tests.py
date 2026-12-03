@@ -475,3 +475,20 @@ class ImportadorFormatoNuevoTest(TestCase):
         self.assertEqual(_fecha('3/092026'), date(2026, 9, 3))
         self.assertEqual(_fecha('03/09/2026'), date(2026, 9, 3))
         self.assertIsNone(_fecha('TOTALES'))
+
+
+class PrecioEntregaTest(TestCase):
+    def test_precio_distinto_del_catalogo(self):
+        self.client.force_login(User.objects.create_superuser('tatiana', 't@x.com', 'clave-segura-123'))
+        liq = Liquidacion.objects.create(periodo=date(2026, 11, 1))
+        art = Articulo.objects.create(codigo=200, nombre='Turrón Misky', precio=Decimal('255.20'))
+        url = reverse('marcoantonio:entrega_nueva', args=[liq.pk])
+        self.client.post(url, {'fecha': '2026-11-06', 'articulo': art.pk, 'cantidad': '351', 'precio': '194.86',
+                               'observaciones': ''})
+        self.client.post(url, {'fecha': '2026-11-07', 'articulo': art.pk, 'cantidad': '10', 'precio': '',
+                               'observaciones': ''})
+        a, b = liq.entregas.order_by('fecha')
+        self.assertEqual((a.precio_unitario, a.total), (Decimal('194.86'), Decimal('68395.86')))
+        self.assertEqual(b.precio_unitario, Decimal('255.20'))     # vacío: el del catálogo
+        art.refresh_from_db()
+        self.assertEqual(art.precio, Decimal('255.20'))           # el catálogo no cambia

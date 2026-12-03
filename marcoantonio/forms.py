@@ -87,6 +87,8 @@ class EntregaForm(Estilado, forms.ModelForm):
     otro_nombre = forms.CharField(label='Otro insumo (no está en la lista)', max_length=120, required=False)
     otro_precio = forms.DecimalField(label='Precio unitario', max_digits=14, decimal_places=2, required=False, min_value=0)
     otro_categoria = forms.ChoiceField(label='Sección', choices=Articulo.CATEGORIAS, required=False, initial='otro')
+    precio = forms.DecimalField(label='Precio unitario', max_digits=14, decimal_places=2, required=False, min_value=0,
+                                help_text='Vacío: el del catálogo.')
 
     class Meta:
         model = EntregaInsumo
@@ -122,6 +124,9 @@ class EntregaForm(Estilado, forms.ModelForm):
                                                    precio=self.cleaned_data['otro_precio'])
             self.instance.articulo = articulo
             self.instance.precio_unitario = self.cleaned_data['otro_precio']
+        elif self.cleaned_data.get('precio') is not None:
+            # Precio de esta entrega, distinto del catálogo (por ejemplo, el costo real del mes)
+            self.instance.precio_unitario = self.cleaned_data['precio']
         if not self.instance.precio_unitario:
             self.instance.precio_unitario = articulo.precio
         return super().save(commit)
