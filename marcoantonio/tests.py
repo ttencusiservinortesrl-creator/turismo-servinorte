@@ -168,7 +168,7 @@ class VistasTest(TestCase):
         self.assertEqual(liq.rubro, 'emisivo')
         r = self.client.get(reverse('marcoantonio:excel'))
         wb = openpyxl.load_workbook(io.BytesIO(r.content))
-        self.assertEqual(wb.sheetnames, ['Liquidaciones', 'Pagos', 'Comprobantes', 'Imputaciones'])
+        self.assertEqual(wb.sheetnames, ['Liquidaciones', 'Salidas', 'Pagos', 'Comprobantes', 'Imputaciones'])
 
     def test_cargar_pago_imputado_y_cerrar(self):
         liq = Liquidacion.objects.create(periodo=date(2026, 9, 1), neto_manual=200000)
