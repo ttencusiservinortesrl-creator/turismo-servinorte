@@ -145,4 +145,5 @@ if ONLINE:
     SECURE_SSL_REDIRECT = env_bool('DJANGO_SECURE_SSL_REDIRECT', True)
     SECURE_HSTS_SECONDS = 60 * 60 * 24 * 7
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
-    SESSION_COOKIE_AGE = 60 * 60 * 12  # la sesión se cierra sola a las 12 horas
+    SESSION_COOKIE_AGE = 60 * 60 * 24 * 30  # queda adentro 30 días (se renueva con cada uso)
+    SESSION_SAVE_EVERY_REQUEST = True

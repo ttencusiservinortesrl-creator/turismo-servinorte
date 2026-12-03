@@ -5,7 +5,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from .models import EFECTIVO, FACTURADA, Comprobante, ImputacionComprobante, ImputacionPago, Liquidacion, Pago
+from .models import (CERO, EFECTIVO, ESTADOS_PAGO, FACTURADA, Comprobante, ImputacionComprobante, ImputacionPago,
+                     Liquidacion, Pago, redondear)
 
 AZUL = '1F3B7A'
 PESOS = '"$" #,##0.00;[Red]-"$" #,##0.00'
@@ -37,6 +38,40 @@ def _formatear(ws, pesos=(), fechas=()):
     ws.auto_filter.ref = ws.dimensions
 
 
+def _hoja_salidas(wb):
+    """El neto de cada viaje, mes por mes; al final de cada mes, lo que se cargó al mes sin viaje."""
+    ws = _hoja(wb, 'Salidas', ['Rubro', 'Mes', 'Fecha', 'Servicio', 'Unidad', 'Tarifa elegida', 'Tarifa', 'Guía',
+                               'Agua', 'Colaciones e insumos', 'NETO', '% facturado', 'Facturada neto', 'IVA',
+                               'Facturada (neto + IVA)', 'Efectivo sin factura', 'Total a cobrar', 'Pagado', 'Saldo',
+                               'Estado'],
+               [12, 16, 12, 38, 14, 13, 15, 13, 13, 15, 16, 10, 16, 14, 17, 17, 16, 16, 16, 12])
+    liquidaciones = Liquidacion.objects.order_by('rubro', 'periodo').prefetch_related(
+        'servicios__insumos__articulo', 'entregas__articulo', 'imputaciones_pagos__pago')
+    for l in liquidaciones:
+        reparto = l.reparto_pagos()
+        servicios = list(l.servicios.all())
+        for s in servicios:
+            p = s.estado_pagos(reparto)
+            fact_neto = s.facturada_neto()
+            ws.append([l.get_rubro_display(), l.nombre, s.fecha, s.servicio, s.unidad,
+                       s.get_tarifa_elegida_display() if s.tarifa_elegida else 'sin elegir', float(s.tarifa),
+                       float(s.importe_guia), float(s.costo_agua), float(s.total_insumos()), float(s.neto()),
+                       float(s.porcentaje_facturado) / 100, float(fact_neto),
+                       float(s.importe(FACTURADA) - fact_neto), float(s.importe(FACTURADA)), float(s.importe(EFECTIVO)),
+                       float(p['total']), float(p['pagado']), float(p['saldo']), ESTADOS_PAGO.get(p['estado'], '')])
+        resto = redondear(l.neto() - sum((s.neto() for s in servicios), CERO))
+        if resto:
+            texto = 'Ajuste del neto del mes' if l.neto_manual is not None else 'Colaciones e insumos del mes sin viaje'
+            ws.append([l.get_rubro_display(), l.nombre, None, texto, '', '', None, None, None,
+                       float(resto) if l.neto_manual is None else None, float(resto),
+                       float(l.porcentaje_facturado) / 100])
+    _formatear(ws, pesos=tuple(range(7, 12)) + tuple(range(13, 20)), fechas=(3,))
+    for fila in ws.iter_rows(min_row=2, min_col=11, max_col=11):
+        fila[0].font = Font(bold=True)
+    for fila in ws.iter_rows(min_row=2, min_col=12, max_col=12):
+        fila[0].number_format = '0%'
+
+
 def generar():
     wb = Workbook()
     ws = _hoja(wb, 'Liquidaciones', ['Código', 'Mes', 'Cierre', 'Neto total', '% facturado', 'Facturada neto',
@@ -53,6 +88,8 @@ def generar():
     _formatear(ws, pesos=(4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15), fechas=(3,))
     for fila in ws.iter_rows(min_row=2, min_col=5, max_col=5):
         fila[0].number_format = '0.00%'
+
+    _hoja_salidas(wb)
 
     ws = _hoja(wb, 'Pagos', ['Ref.', 'Fecha', 'Forma', 'Moneda', 'Importe', 'T.C.', 'Importe $', 'Recibo', 'N° recibo',
                              'Factura que paga', 'Imputado', 'Sin imputar', 'Banco / ref.', 'Observaciones', 'Anulado', 'Rubro'],
